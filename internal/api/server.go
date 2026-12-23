@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -31,6 +30,17 @@ import (
 
 func NewServer(st *store.Store, staticDir string) http.Handler {
 	mux := http.NewServeMux()
+	status := newStatusCache(st, 10*time.Second)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := st.Ping(ctx); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 	mux.HandleFunc("/api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", nil)
@@ -170,17 +180,22 @@ func NewServer(st *store.Store, staticDir string) http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", nil)
 			return
 		}
-		getV1Status(w, r, st)
+		getV1Status(w, r, status)
 	})
 	mux.HandleFunc("/api/v1/status/stream", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", nil)
 			return
 		}
-		getV1StatusStream(w, r, st)
+		getV1StatusStream(w, r, status)
 	})
 	mux.Handle("/", StaticFallbackHandler(staticDir))
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/status/stream" {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Second))
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func getOpenAPI(w http.ResponseWriter, r *http.Request) {
@@ -504,8 +519,8 @@ func deleteService(w http.ResponseWriter, r *http.Request, st *store.Store, id i
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func getV1Status(w http.ResponseWriter, r *http.Request, st *store.Store) {
-	results, err := loadV1StatusResults(r.Context(), st)
+func getV1Status(w http.ResponseWriter, r *http.Request, status *statusCache) {
+	results, err := status.load(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "load status", nil)
 		return
@@ -513,7 +528,7 @@ func getV1Status(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	writeJSON(w, results)
 }
 
-func getV1StatusStream(w http.ResponseWriter, r *http.Request, st *store.Store) {
+func getV1StatusStream(w http.ResponseWriter, r *http.Request, status *statusCache) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "internal_error", "streaming unsupported", nil)
@@ -524,23 +539,28 @@ func getV1StatusStream(w http.ResponseWriter, r *http.Request, st *store.Store) 
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err := writeStatusStreamReady(w); err != nil {
 		log.Printf("[status] v1 stream ready write failed: %v", err)
 		return
 	}
 	flusher.Flush()
+	_ = controller.SetWriteDeadline(time.Time{})
 
 	writeSnapshot := func() bool {
-		results, err := loadV1StatusResults(r.Context(), st)
+		results, err := status.load(r.Context())
 		if err != nil {
 			log.Printf("[status] v1 stream load failed: %v", err)
 			return false
 		}
+		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		if err := writeStatusEvent(w, results); err != nil {
 			log.Printf("[status] v1 stream write failed: %v", err)
 			return false
 		}
 		flusher.Flush()
+		_ = controller.SetWriteDeadline(time.Time{})
 		return true
 	}
 
@@ -565,42 +585,6 @@ func getV1StatusStream(w http.ResponseWriter, r *http.Request, st *store.Store) 
 func writeStatusStreamReady(w io.Writer) error {
 	_, err := io.WriteString(w, ": connected\n\n")
 	return err
-}
-
-func loadV1StatusResults(ctx context.Context, st *store.Store) (map[string]monitor.Result, error) {
-	services, err := st.ListServices(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	checker := monitor.NewChecker(3 * time.Second)
-	results := map[string]monitor.Result{}
-	var mutex sync.Mutex
-	var checks sync.WaitGroup
-
-	for _, service := range services {
-		if !service.MonitorEnabled {
-			continue
-		}
-		service := service
-		checks.Add(1)
-		go func() {
-			defer checks.Done()
-
-			monitorURL := service.MonitorURL
-			if monitorURL == "" {
-				monitorURL = service.URL
-			}
-			result := checker.Check(ctx, service.Name, monitorURL)
-
-			mutex.Lock()
-			results[strconv.FormatInt(service.ID, 10)] = result
-			mutex.Unlock()
-		}()
-	}
-	checks.Wait()
-
-	return results, nil
 }
 
 func writeStatusEvent(w io.Writer, results map[string]monitor.Result) error {
@@ -693,12 +677,24 @@ func writeJSONStatus(w http.ResponseWriter, status int, value any) {
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request, value any) bool {
+	const maxJSONBody = 4 << 20 // 4 MiB
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(value); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "JSON body exceeds 4 MiB", nil)
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid_json", "invalid JSON", nil)
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "JSON body exceeds 4 MiB", nil)
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid_json", "invalid JSON", nil)
 		return false
 	}

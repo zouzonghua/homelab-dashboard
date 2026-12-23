@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -59,15 +60,20 @@ func (s *Store) LoadConfig(ctx context.Context) (config.Config, error) {
 		}
 	}
 
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return config.Config{}, err
+	}
+	defer tx.Rollback()
 	var cfg config.Config
 	var columns int
-	err = s.db.QueryRowContext(ctx, `SELECT date, title, columns FROM configs WHERE id = 1`).Scan(&cfg.Date, &cfg.Title, &columns)
+	err = tx.QueryRowContext(ctx, `SELECT date, title, columns FROM configs WHERE id = 1`).Scan(&cfg.Date, &cfg.Title, &columns)
 	if err != nil {
 		return config.Config{}, err
 	}
 	cfg.Columns = strconv.Itoa(columns)
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, icon FROM categories ORDER BY order_idx`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, icon FROM categories ORDER BY order_idx`)
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -91,8 +97,10 @@ func (s *Store) LoadConfig(ctx context.Context) (config.Config, error) {
 		return config.Config{}, err
 	}
 
-	for _, category := range categories {
-		services, err := s.loadServices(ctx, category.id)
+	indexes := make(map[int64]int, len(categories))
+	for i, category := range categories {
+		indexes[category.id] = i
+		services, err := loadServices(ctx, tx, category.id)
 		if err != nil {
 			return config.Config{}, err
 		}
@@ -100,10 +108,17 @@ func (s *Store) LoadConfig(ctx context.Context) (config.Config, error) {
 		cfg.Items = append(cfg.Items, category.item)
 	}
 
-	return cfg, nil
+	cfg.MasonryLayouts, err = exportMasonryLayouts(ctx, tx, indexes)
+	if err != nil {
+		return config.Config{}, err
+	}
+	return cfg, tx.Commit()
 }
 
 func (s *Store) ReplaceConfig(ctx context.Context, cfg config.Config) error {
+	if err := validateBackupLayouts(cfg); err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -132,6 +147,7 @@ func (s *Store) ReplaceConfig(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 
+	categoryIDs := make([]int64, 0, len(cfg.Items))
 	for i, item := range cfg.Items {
 		result, err := tx.ExecContext(ctx, `INSERT INTO categories (order_idx, name, icon) VALUES (?, ?, ?)`, i, item.Name, item.Icon)
 		if err != nil {
@@ -141,6 +157,7 @@ func (s *Store) ReplaceConfig(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return err
 		}
+		categoryIDs = append(categoryIDs, categoryID)
 		for j, service := range item.List {
 			_, err := tx.ExecContext(
 				ctx,
@@ -160,8 +177,23 @@ func (s *Store) ReplaceConfig(ctx context.Context, cfg config.Config) error {
 		}
 	}
 
+	for capacity, layout := range cfg.MasonryLayouts {
+		placement := config.MasonryPlacement{Sizes: layout.Sizes, IDs: make([]int64, len(layout.CategoryIndexes))}
+		for i, index := range layout.CategoryIndexes {
+			placement.IDs[i] = categoryIDs[index]
+		}
+		raw, err := json.Marshal(placement)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO masonry_placements (capacity, placement) VALUES (?, ?)`, capacity, string(raw)); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
+
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func (s *Store) Close() error {
 	return s.db.Close()
@@ -249,8 +281,8 @@ func (s *Store) isEmpty(ctx context.Context) (bool, error) {
 	return count == 0, nil
 }
 
-func (s *Store) loadServices(ctx context.Context, categoryID int64) ([]config.Service, error) {
-	rows, err := s.db.QueryContext(
+func loadServices(ctx context.Context, tx *sql.Tx, categoryID int64) ([]config.Service, error) {
+	rows, err := tx.QueryContext(
 		ctx,
 		`SELECT name, logo, url, target, monitor_url, monitor_enabled FROM services WHERE category_id = ? ORDER BY order_idx`,
 		categoryID,

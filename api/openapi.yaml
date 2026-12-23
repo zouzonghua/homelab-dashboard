@@ -480,6 +480,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ConfigCategory"
+        masonryLayouts:
+          type: object
+          description: "Saved column layouts keyed by capacity; category indexes refer to items in this file."
+          additionalProperties:
+            $ref: "#/components/schemas/BackupMasonryLayout"
     ExportConfigResponse:
       type: object
       required: [title, columns, items]
@@ -497,6 +502,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ConfigCategory"
+        masonryLayouts:
+          type: object
+          description: "Saved column layouts keyed by capacity; category indexes refer to items in this file."
+          additionalProperties:
+            $ref: "#/components/schemas/BackupMasonryLayout"
+    BackupMasonryLayout:
+      type: object
+      required: [categoryIndexes, sizes]
+      properties:
+        categoryIndexes:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        sizes:
+          type: array
+          items:
+            type: integer
+            minimum: 0
     Pagination:
       type: object
       required: [limit, offset, total, hasMore]
