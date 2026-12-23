@@ -12,14 +12,14 @@ const auth = 'Basic '+Buffer.from('admin:'+password).toString('base64')
 const config=JSON.parse(await readFile(new URL('../wrangler.jsonc',import.meta.url),'utf8'))
 const dbId=config.d1_databases[0].database_id
 
-async function start(t, { persist, bundle, secret = true, monitor = '', outbound = [] }) {
+async function start(t, { persist, bundle, secret = true, monitor = '', outbound = [], demo = false }) {
   const modules = (await readdir(bundle)).filter(file=>file.endsWith('.js')||file.endsWith('.yaml')).map(file=>({
     type:file.endsWith('.yaml')?'Text':'ESModule',path:join(bundle,file),
   })).sort((a,b)=>a.type==='ESModule'?-1:1)
   const mf=new Miniflare(convertV4MiniflareOptions({
     modules, modulesRoot:bundle, compatibilityDate:config.compatibility_date,
     d1Databases:{DB:dbId}, resourcePersistencePath:join(persist,'v3'),
-    bindings:{DASHBOARD_PASSWORD:secret?password:'',MONITOR_ORIGINS:monitor},
+    bindings:{DASHBOARD_PASSWORD:secret?password:'',MONITOR_ORIGINS:monitor,DEMO_MODE:demo?'1':''},
     assets:{directory:join(process.cwd(),config.assets.directory),binding:config.assets.binding,run_worker_first:config.assets.run_worker_first,
       assetConfig:{not_found_handling:config.assets.not_found_handling},routerConfig:{has_user_worker:true,invoke_user_worker_ahead_of_assets:config.assets.run_worker_first}},
     outboundService:request=>{
@@ -134,4 +134,12 @@ test('one-click Worker: migration, auth, real D1 persistence, CRUD, audited CAS,
   const closed=await start(t,{persist,bundle,secret:false})
   assert.equal((await closed('/api/v1/dashboard',{headers:{Authorization:auth}})).status,503)
   assert.equal((await closed('/',{headers:{Authorization:auth}})).status,503)
+  await closed.dispose()
+  const publicDemo=await start(t,{persist,bundle,secret:false,demo:true})
+  assert.equal((await publicDemo('/')).status,200)
+  assert.equal((await publicDemo('/healthz')).status,200)
+  assert.equal((await publicDemo('/api/v1/dashboard')).status,404)
+  assert.equal((await publicDemo('/api/v1/export',{headers:{Authorization:auth}})).status,404)
+  assert.equal((await publicDemo('/api/v1/categories',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"name":"unsafe"}'})).status,404)
+  assert.equal((await publicDemo('/icons/app.svg')).status,200)
 })

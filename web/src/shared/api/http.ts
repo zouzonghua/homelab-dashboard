@@ -50,7 +50,9 @@ export class HttpClient {
         nextConfig = await interceptor(nextConfig)
       }
 
-      let response = await fetch(nextConfig.url, nextConfig)
+      let response = import.meta.env.VITE_HOMELAB_DEMO === '1'
+        ? await (await import('./demo')).demoTransport.request(nextConfig)
+        : await fetch(nextConfig.url, nextConfig)
 
       for (const interceptor of this.interceptors.response.list()) {
         response = await interceptor(response, nextConfig)

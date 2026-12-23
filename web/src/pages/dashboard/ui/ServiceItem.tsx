@@ -14,7 +14,7 @@ export default function ServiceItem({ service, onOpenEdit, isEditMode, dragHandl
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
   }
   const logo = service.logo?.trim() ?? ''
-  const automaticIcon = service.id ? `/api/v1/services/${encodeURIComponent(service.id)}/icon` : fallback()
+  const automaticIcon = service.id && import.meta.env.VITE_HOMELAB_DEMO !== '1' ? `/api/v1/services/${encodeURIComponent(service.id)}/icon` : fallback()
   const image = <img src={!logo || logo.startsWith('assets/icons/') ? automaticIcon : logo} alt={`${service.name} logo`} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.src = fallback() }} />
   return <Button nativeButton={false} render={<div />} className="drive-bay" onClick={() => window.open(service.url, service.target || '_blank')} aria-label={`Visit ${service.name}`}>
     {service.monitorEnabled && <span className="drive-bay__status" title={status?.status === 'up' ? `UP · ${status.responseTimeMs || 0}ms` : status?.error || 'Status unavailable or pending'}>

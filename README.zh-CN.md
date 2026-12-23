@@ -8,6 +8,8 @@
 
 一个紧凑的自托管服务导航面板，使用 React、Base UI、Go API 和 SQLite。
 
+[**在线体验 Demo**](https://homelab-dashboard-cf.vsx3bpatx.workers.dev/) · 无需登录，可编辑、排序、导入导出 JSON，随时恢复示例数据。修改只保存在你自己的浏览器，不会影响其他访客，也不会暴露个人 Homelab 配置。
+
 ## 界面预览
 
 Gruvbox 深色 · 纵向布局
@@ -82,6 +84,12 @@ docker compose -f deploy/compose.yml up -d --build
 云端健康探测默认关闭。可选设置 `MONITOR_ORIGINS` 为逗号分隔、由部署者明确控制和信任的公网 HTTPS origin（例如 `https://status.example.com`）；每次最多检查 20 个目标，仅发 HEAD 请求、不跟随重定向，打开面板时才轮询。不支持直接探测家庭内网；完整内网健康检查及自动 favicon 获取请继续使用 Docker 版。监控设置仍保存在可迁移的 JSON 中。
 
 参考 [Workers 官方定价](https://developers.cloudflare.com/workers/platform/pricing/) 和 [D1 官方定价](https://developers.cloudflare.com/d1/platform/pricing/)。静态资源也经过 Worker 鉴权，因此计入请求额度；免费额度用尽可能暂停服务，并非无限量托管。
+
+### 公开 Demo 模式（可选）
+
+公开 Demo 使用虚构示例和各浏览器独立的本地存储，复用 Cloudflare API 的数据校验及编辑逻辑。不需要密码，也不会访问真实 D1 面板和审计数据。访客可编辑、恢复自己的示例，彼此互不影响；服务端健康探测关闭。
+
+部署 Demo 时使用 `VITE_HOMELAB_DEMO=1 npm run build` 构建前端，并在 Worker 配置中将 `DEMO_MODE` 设置为 `"1"` 后发布。需要同时启用两项配置；普通 Docker 与 Cloudflare 部署不变，普通 Cloudflare API 仍然需要密码。公开 Demo 仅使用示例数据。
 
 ### CLI 本地开发
 

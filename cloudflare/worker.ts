@@ -1,5 +1,5 @@
 import type { AuditLog, ServiceStatus } from '../web/src/shared/api/contract/types.gen'
-import { ApiFailure, change, findService, MAX_DOCUMENT, notFound, object, pagination, readState, type State } from './model'
+import { ApiFailure, change, findService, MAX_DOCUMENT, notFound, object, pagination, readState, type State } from '../web/src/shared/api/state-model'
 import openapi from '../api/openapi.yaml'
 
 interface Env {
@@ -7,6 +7,7 @@ interface Env {
   ASSETS: Fetcher
   DASHBOARD_PASSWORD?: string
   MONITOR_ORIGINS?: string
+  DEMO_MODE?: string
 }
 const enc = new TextEncoder()
 const json = (value: unknown, status = 200, headers?: HeadersInit) => {
@@ -187,6 +188,17 @@ async function route(request:Request,env:Env,url:URL) {
 export default {
   async fetch(request:Request,env:Env):Promise<Response> {
     try {
+      // Demo serves only frontend assets. Its edits live in the visitor's
+      // browser. Never expose the private dashboard database or audit API.
+      if (env.DEMO_MODE === '1') {
+        const url=new URL(request.url)
+        if (url.pathname==='/healthz' || url.pathname==='/readyz') {
+          return protect(request.method==='GET' ? new Response(null) : error(methodError()))
+        }
+        if (url.pathname==='/api' || url.pathname.startsWith('/api/')) return protect(error(notFound()))
+        if (!['GET','HEAD'].includes(request.method)) return protect(error(methodError()))
+        return protect(await env.ASSETS.fetch(request))
+      }
       // No default password and no unprotected static/API route. A missed
       // setup-page secret leaves the entire deployment closed.
       if (!env.DASHBOARD_PASSWORD || env.DASHBOARD_PASSWORD.length<16) return protect(new Response('Set DASHBOARD_PASSWORD (at least 16 characters) in Worker secrets.',{status:503}))
