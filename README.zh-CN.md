@@ -65,6 +65,41 @@ docker compose -f deploy/compose.yml up -d --build
 
 应用没有内置用户账号。多人或公网访问时，应通过 Authentik 等认证反向代理保护入口。
 
+## Cloudflare（免费 Workers + D1）
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/zouzonghua/homelab-dashboard)
+
+在免费额度内，无需家庭服务器、Docker 容器或 Cloudflare 付费服务即可独立部署。
+
+1. 点击上方按钮，关联 GitHub 并选择 Free 套餐，Cloudflare 自动创建仓库、Worker 和 D1 数据库。
+2. 设置 Worker Secret `DASHBOARD_PASSWORD`（至少 16 位的随机密码，可用 `openssl rand -hex 24` 生成）。如果部署页面没有提示设置，前往 **Worker → Settings → Variables and Secrets** 添加。通过 HTTPS Worker 地址访问，用户名为 `admin`。
+3. 通过 **Config tools → Import config** 导入 Docker 版的 JSON 备份，或直接添加分组与服务。云端数据库默认为空，不会导入原有个人 Homelab 模板。
+
+构建命令为 `npm run build`，部署命令自动执行 D1 迁移后发布 Worker。数据及密钥位于部署者自己的 Cloudflare 账户。密码未配置时拒绝所有请求，前端及 API 均需认证，不公开缓存响应，请勿提交密钥。
+
+云端版复用 React 前端和 v1 API，使用独立 D1 适配器，支持编辑、排序、瀑布流布局、JSON 导入导出、审计日志及 PWA。面向个人使用（最多 100 个分组、100 个服务，配置和 JSON 上限 512 KiB）。自动图标使用本地首字母图标，浏览器仍支持显式 HTTP(S) 图片地址。
+
+云端健康探测默认关闭。可选设置 `MONITOR_ORIGINS` 为逗号分隔、由部署者明确控制和信任的公网 HTTPS origin（例如 `https://status.example.com`）；每次最多检查 20 个目标，仅发 HEAD 请求、不跟随重定向，打开面板时才轮询。不支持直接探测家庭内网；完整内网健康检查及自动 favicon 获取请继续使用 Docker 版。监控设置仍保存在可迁移的 JSON 中。
+
+参考 [Workers 官方定价](https://developers.cloudflare.com/workers/platform/pricing/) 和 [D1 官方定价](https://developers.cloudflare.com/d1/platform/pricing/)。静态资源也经过 Worker 鉴权，因此计入请求额度；免费额度用尽可能暂停服务，并非无限量托管。
+
+### CLI 本地开发
+
+使用 Node.js 24：
+
+```bash
+npm ci
+npm run build
+cp .dev.vars.example .dev.vars
+# 编辑 .dev.vars，设置独立的本地测试密码 DASHBOARD_PASSWORD
+npm run db:local
+npm run dev
+```
+
+访问 Wrangler 输出的本地地址。手动云端部署时，执行 `npx wrangler login`、`npx wrangler d1 create homelab-dashboard`，用自己的数据库 ID 替换 `wrangler.jsonc` 占位符，执行 `npm run deploy`；通过 `npx wrangler secret put DASHBOARD_PASSWORD` 设置密钥，未设置时部署将保持关闭访问。
+
+验证：`npm run typecheck`、`npm test`（真实本地 Worker + D1）、`npm run deploy:check`（不创建云资源）。
+
 ## 数据与配置
 
 默认 JSON 位于 [`internal/config/default-dashboard.json`](internal/config/default-dashboard.json)，基于 2026-10-26 的 Authentik 快照整理，包含 **7 个分组、32 个入口**。分组顺序由数组决定，已移除编号和面板自身的快捷方式。

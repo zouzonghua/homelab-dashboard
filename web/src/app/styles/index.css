@@ -170,3 +170,9 @@ button.rack-section__icon, [role="button"].rack-section__icon { padding: 0; bord
 [data-layout="masonry"] .category-tile[data-insertion="after"] {
   box-shadow: 0 3px var(--wm-accent);
 }
+
+.chassis-cloud-note {
+  margin: 0.5rem 1rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}

@@ -104,6 +104,10 @@ export type MasonryPlacement = {
 };
 
 export type DashboardSettings = {
+    /**
+     * Optional cloud runtime capability. Omitted by the Go API (live SSE).
+     */
+    statusMode?: 'poll' | 'disabled';
     masonryPlacements?: {
         [key: string]: MasonryPlacement;
     };

@@ -52,3 +52,23 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t homelab-dashboard:ci .
+
+
+  cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run deploy:check
+        env:
+          WRANGLER_SEND_METRICS: "false"

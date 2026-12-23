@@ -634,6 +634,10 @@ components:
       type: object
       required: [title, columns]
       properties:
+        statusMode:
+          type: string
+          enum: [poll, disabled]
+          description: Optional cloud runtime capability. Omitted by the Go API (live SSE).
         masonryPlacements:
           type: object
           additionalProperties:

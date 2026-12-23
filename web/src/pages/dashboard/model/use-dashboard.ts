@@ -40,7 +40,7 @@ export function useDashboard() {
 
   const statusQuery = useQuery({
     ...dashboardQueries.status(),
-    enabled: Boolean(config) && statusPollingEnabled,
+    enabled: Boolean(config) && config?.statusMode !== 'disabled' && (statusPollingEnabled || config?.statusMode === 'poll'),
   })
   const serviceStatus = (statusQuery.data ?? {}) as ServiceStatusMap
 
@@ -55,7 +55,7 @@ export function useDashboard() {
   }, [config])
 
   useEffect(() => {
-    if (!config) return
+    if (!config || config.statusMode === 'disabled' || config.statusMode === 'poll') return
 
     let unsubscribe: (() => void) | null = null
 
