@@ -78,7 +78,18 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {dashboard.config?.statusMode === 'disabled' && (
+      {import.meta.env.VITE_HOMELAB_DEMO === '1' && (
+        <p className="chassis-cloud-note" role="status">
+          Public demo · no login required. Changes stay in your browser.{' '}
+          <Button className="chassis-button" onClick={async () => {
+            if (!window.confirm('Reset your demo changes to the sample configuration?')) return
+            const { demoTransport } = await import('@/shared/api/demo')
+            demoTransport.reset()
+            window.location.reload()
+          }}>Reset demo</Button>
+        </p>
+      )}
+      {dashboard.config?.statusMode === 'disabled' && import.meta.env.VITE_HOMELAB_DEMO !== '1' && (
         <p className="chassis-cloud-note" role="status">Cloud monitoring is disabled. Service links and saved monitor settings are preserved.</p>
       )}
       {dashboard.config?.statusMode === 'poll' && (

@@ -1,4 +1,4 @@
-import type { Category, Service, DashboardSettings, ExportConfigResponse, ConfigService, MasonryPlacement, AuditLog } from '../web/src/shared/api/contract/types.gen'
+import type { Category, Service, DashboardSettings, ExportConfigResponse, ConfigService, MasonryPlacement, AuditLog } from './contract/types.gen'
 
 export interface State {
   nextId: number

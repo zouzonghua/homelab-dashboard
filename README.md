@@ -8,6 +8,8 @@ English | [简体中文](README.zh-CN.md)
 
 A compact dashboard for self-hosted services, built with React, Base UI, and a Go API backed by SQLite.
 
+[**Try the live demo**](https://homelab-dashboard-cf.vsx3bpatx.workers.dev/) · No sign-in. Edit, reorder, import/export JSON, and reset the example dashboard. Changes remain in your browser; no shared or personal Homelab data is exposed.
+
 ## Preview
 
 Gruvbox dark · vertical layout
@@ -82,6 +84,12 @@ This edition shares the React frontend and v1 API but uses a separate D1 adapter
 Cloud monitoring is off by default. Optionally set `MONITOR_ORIGINS` to comma-separated, explicitly trusted public HTTPS origins (e.g. `https://status.example.com`). The Worker performs at most 20 HEAD probes per snapshot, never follows redirects, and polls only while the dashboard is open. Private LAN addresses are not reachable from Cloudflare; use Docker for full LAN checks and automatic favicon discovery. Monitor settings remain portable in JSON exports.
 
 See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/). Authentication runs before static assets, so authenticated asset requests also count against Worker request limits. Free-tier limits can interrupt service; this is not an unlimited hosting plan.
+
+### Public demo mode (optional)
+
+A standalone public demo uses synthetic example data in browser-local storage and the same validation/editing logic as the Cloudflare API. It requires no password and never accesses the real D1 dashboard or audit log. Visitors can change or reset their own copy without affecting anyone else. Server-side health checks are disabled.
+
+To deploy a public demo, build the frontend with `VITE_HOMELAB_DEMO=1 npm run build`, then set `DEMO_MODE` to `"1"` in the Worker configuration before deploying. Both switches are required; regular Docker and Cloudflare deployments remain unchanged and the regular Cloudflare API still requires a password. Store only sample data in the public demo.
 
 ### Local Cloudflare development (CLI)
 
