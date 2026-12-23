@@ -78,6 +78,10 @@ An empty database is initialized from this JSON. Changing the seed does **not** 
 | `HOMELAB_STATIC_DIR` | `web/dist` |
 | `HOMELAB_SEED_PATH` | Embedded default JSON; set a path to override it |
 
+Config exports preserve saved masonry layouts across screen widths (older JSON files without layouts remain importable). Audit logs and cached icons are not included; back up the SQLite database and data directory for full recovery.
+
+For containers and Kubernetes, use `/healthz` for liveness and `/readyz` for database readiness. The server handles SIGTERM gracefully; allow at least 15 seconds for termination. JSON request bodies are limited to 4 MiB. Service checks share a short-lived snapshot across clients and only run while requested.
+
 API docs: `/api/docs`. The contract is in [`api/openapi.yaml`](api/openapi.yaml); resources use `/api/v1/`.
 
 ## Validation and contributions

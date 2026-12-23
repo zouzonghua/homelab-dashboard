@@ -3,10 +3,17 @@ package config
 import "encoding/json"
 
 type Config struct {
-	Date    string     `json:"date"`
-	Title   string     `json:"title"`
-	Columns string     `json:"columns"`
-	Items   []Category `json:"items"`
+	Date           string                      `json:"date"`
+	Title          string                      `json:"title"`
+	Columns        string                      `json:"columns"`
+	Items          []Category                  `json:"items"`
+	MasonryLayouts map[int]BackupMasonryLayout `json:"masonryLayouts,omitempty"`
+}
+
+// BackupMasonryLayout references positions in Config.Items, not database IDs.
+type BackupMasonryLayout struct {
+	CategoryIndexes []int `json:"categoryIndexes"`
+	Sizes           []int `json:"sizes"`
 }
 
 type Category struct {

@@ -24,6 +24,12 @@ export type ImportConfigRequest = {
      */
     columns: string;
     items: Array<ConfigCategory>;
+    /**
+     * Saved column layouts keyed by capacity; category indexes refer to items in this file.
+     */
+    masonryLayouts?: {
+        [key: string]: BackupMasonryLayout;
+    };
 };
 
 export type ExportConfigResponse = {
@@ -37,6 +43,17 @@ export type ExportConfigResponse = {
      */
     columns: string;
     items: Array<ConfigCategory>;
+    /**
+     * Saved column layouts keyed by capacity; category indexes refer to items in this file.
+     */
+    masonryLayouts?: {
+        [key: string]: BackupMasonryLayout;
+    };
+};
+
+export type BackupMasonryLayout = {
+    categoryIndexes: Array<number>;
+    sizes: Array<number>;
 };
 
 export type Pagination = {

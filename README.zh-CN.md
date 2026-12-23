@@ -80,6 +80,8 @@ docker compose -f deploy/compose.yml up -d --build
 
 API 文档入口为 `/api/docs`，契约位于 [`api/openapi.yaml`](api/openapi.yaml)，资源接口使用 `/api/v1/`。
 
+配置导出会保存各屏幕宽度的瀑布流布局，兼容不含布局的旧 JSON；审计日志和图标缓存不包含在 JSON 中，完整恢复应备份 SQLite 数据库及数据目录。容器和 Kubernetes 可使用 `/healthz` 做存活检查、`/readyz` 做数据库就绪检查。SIGTERM 支持优雅停机（预留至少 15 秒），JSON 请求体上限为 4 MiB。所有客户端共享短期服务状态缓存，仅在有请求时执行探测。
+
 ## 验证与贡献
 
 ```bash
