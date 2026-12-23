@@ -65,6 +65,41 @@ Open port `8080`. The Compose file persists SQLite and the icon cache in the rep
 
 The app has no built-in user accounts. Protect shared or public access with an authenticated reverse proxy such as Authentik.
 
+## Cloudflare (free Workers + D1)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/zouzonghua/homelab-dashboard)
+
+Deploy a separate, serverless instance using the **Workers Free** plan and D1. No home server, Docker container, or paid Cloudflare service is required within the free quotas.
+
+1. Click the button, connect GitHub, and select the Free plan. Cloudflare creates a repository, Worker and D1 database.
+2. Set the secret `DASHBOARD_PASSWORD` to a unique random password (at least 16 characters, e.g. `openssl rand -hex 24`). If setup does not prompt for the secret, add it in **Worker → Settings → Variables and Secrets**. Open the HTTPS Worker URL and log in as `admin`.
+3. Use **Config tools → Import config** to transfer a JSON backup from your Docker deployment, or add categories and services. A new cloud database starts empty; it does not copy the personal Homelab seed.
+
+The build runs `npm run build`; deploy runs D1 migrations and then `wrangler deploy`. Data and credentials stay in your own Cloudflare account. The Worker rejects all requests until the password is configured and authenticates both the UI and API; its responses are not publicly cached. Do not commit secrets.
+
+This edition shares the React frontend and v1 API but uses a separate D1 adapter. Editing, reorder, masonry layout backup, audit logs, health endpoints and PWA assets work without a home server. It is sized for personal use (up to 100 categories, 100 services and 512 KiB dashboard/JSON). The cloud icon endpoint returns a local letter icon; explicit HTTP(S) image URLs are supported by the browser.
+
+Cloud monitoring is off by default. Optionally set `MONITOR_ORIGINS` to comma-separated, explicitly trusted public HTTPS origins (e.g. `https://status.example.com`). The Worker performs at most 20 HEAD probes per snapshot, never follows redirects, and polls only while the dashboard is open. Private LAN addresses are not reachable from Cloudflare; use Docker for full LAN checks and automatic favicon discovery. Monitor settings remain portable in JSON exports.
+
+See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/). Authentication runs before static assets, so authenticated asset requests also count against Worker request limits. Free-tier limits can interrupt service; this is not an unlimited hosting plan.
+
+### Local Cloudflare development (CLI)
+
+Use Node.js 24:
+
+```bash
+npm ci
+npm run build
+cp .dev.vars.example .dev.vars
+# Edit .dev.vars and set DASHBOARD_PASSWORD to a unique local test password.
+npm run db:local
+npm run dev
+```
+
+Open the local URL printed by Wrangler. For manual remote deployment, run `npx wrangler login`, create D1 with `npx wrangler d1 create homelab-dashboard`, replace the placeholder database ID in your own `wrangler.jsonc`, set the Worker secret with `npx wrangler secret put DASHBOARD_PASSWORD` (or add it after first deployment), and run `npm run deploy`. The Worker is closed until its secret is set.
+
+Cloudflare validation: `npm run typecheck`, `npm test` (real local Worker + D1), and `npm run deploy:check` (no cloud resources created).
+
 ## Data and configuration
 
 The default JSON at [`internal/config/default-dashboard.json`](internal/config/default-dashboard.json) contains **7 groups and 32 shortcuts**, based on the Authentik snapshot from 2026-10-26. Group order follows the JSON array; numeric prefixes and the dashboard's own shortcut are removed.

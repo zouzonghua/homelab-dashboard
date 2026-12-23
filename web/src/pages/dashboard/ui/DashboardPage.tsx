@@ -78,6 +78,12 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {dashboard.config?.statusMode === 'disabled' && (
+        <p className="chassis-cloud-note" role="status">Cloud monitoring is disabled. Service links and saved monitor settings are preserved.</p>
+      )}
+      {dashboard.config?.statusMode === 'poll' && (
+        <p className="chassis-cloud-note">Cloud monitoring checks only configured public HTTPS origins.</p>
+      )}
       <ServiceGrid
         categories={dashboard.config?.items || []}
         layout={layout}

@@ -17,7 +17,7 @@ export default function ServiceItem({ service, onOpenEdit, isEditMode, dragHandl
   const automaticIcon = service.id ? `/api/v1/services/${encodeURIComponent(service.id)}/icon` : fallback()
   const image = <img src={!logo || logo.startsWith('assets/icons/') ? automaticIcon : logo} alt={`${service.name} logo`} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.src = fallback() }} />
   return <Button nativeButton={false} render={<div />} className="drive-bay" onClick={() => window.open(service.url, service.target || '_blank')} aria-label={`Visit ${service.name}`}>
-    {service.monitorEnabled && <span className="drive-bay__status" title={status?.status === 'up' ? `UP · ${status.responseTimeMs || 0}ms` : status?.error || 'Checking status'}>
+    {service.monitorEnabled && <span className="drive-bay__status" title={status?.status === 'up' ? `UP · ${status.responseTimeMs || 0}ms` : status?.error || 'Status unavailable or pending'}>
       <span className={`status-port ${!status ? 'status-port-pending' : status.status === 'up' ? 'status-online' : 'status-port-down'}`} aria-label={`${service.name} service status ${status?.status || 'unknown'}`} />
       <span className="drive-bay__latency">{!status ? '--ms' : status.status === 'up' ? `${status.responseTimeMs || 0}ms` : 'DOWN'}</span>
     </span>}
